@@ -711,3 +711,10 @@ th {
   body.has-tabbar #locPanel { bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important; left: 12px; right: 12px; border-radius: 16px !important; }
   body.has-tabbar:has(#locPanel:not(.hidden)) { padding-bottom: 230px; }
 }
+
+/* ===== Logo ===== */
+.navbar .logo i {
+  width: 36px; height: 36px; flex-shrink: 0;
+  background: url('../logo.svg') center / contain no-repeat;
+}
+.navbar .logo i::before { content: '' !important; }

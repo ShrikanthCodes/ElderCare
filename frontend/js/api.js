@@ -131,3 +131,6 @@ function starsHtml(rating) {
   document.body.appendChild(bar);
   document.body.classList.add('has-tabbar');
 })();
+
+/* ===== Browser tab icon ===== */
+document.head.insertAdjacentHTML('beforeend', '<link rel="icon" type="image/svg+xml" href="logo.svg">');

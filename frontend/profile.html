@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="#" class="logo" id="logoLink"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="#" id="dashLink">Dashboard</a></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container" style="max-width:560px;">
+    <div class="page-header">
+      <h1><i class="fas fa-user-edit"></i> Edit Profile</h1>
+    </div>
+    <div id="alert"></div>
+    <div class="card">
+      <form id="profileForm">
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" class="form-control" id="name" required>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Age</label>
+            <input type="number" class="form-control" id="age" required min="18">
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input type="tel" class="form-control" id="phone" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Address</label>
+          <textarea class="form-control" id="address" required></textarea>
+        </div>
+        <div id="asstExtra" class="hidden">
+          <div class="form-group">
+            <label>Experience</label>
+            <input type="text" class="form-control" id="experience">
+          </div>
+          <div class="form-group">
+            <label>Skills</label>
+            <input type="text" class="form-control" id="skills">
+          </div>
+          <div class="form-group">
+            <label>Availability</label>
+            <select class="form-control" id="availability">
+              <option value="Available">Available</option>
+              <option value="Unavailable">Unavailable</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary" id="saveBtn">
+          <i class="fas fa-save"></i> Save Changes
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    let currentUser = null;
+
+    async function init() {
+      currentUser = await requireLogin();
+      if (!currentUser) return;
+
+      const p = currentUser.profile;
+      document.getElementById('name').value = p.name;
+      document.getElementById('age').value = p.age;
+      document.getElementById('phone').value = p.phone;
+      document.getElementById('address').value = p.address;
+
+      if (currentUser.role === 'assistant') {
+        document.getElementById('asstExtra').classList.remove('hidden');
+        document.getElementById('experience').value = p.experience || '';
+        document.getElementById('skills').value = p.skills || '';
+        document.getElementById('availability').value = p.availability || 'Available';
+        document.getElementById('logoLink').href = 'assistant-dashboard.html';
+        document.getElementById('dashLink').href = 'assistant-dashboard.html';
+      } else {
+        document.getElementById('logoLink').href = 'senior-dashboard.html';
+        document.getElementById('dashLink').href = 'senior-dashboard.html';
+      }
+    }
+
+    document.getElementById('profileForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      const body = {
+        name: document.getElementById('name').value.trim(),
+        age: document.getElementById('age').value,
+        phone: document.getElementById('phone').value.trim(),
+        address: document.getElementById('address').value.trim()
+      };
+      if (currentUser.role === 'assistant') {
+        body.experience = document.getElementById('experience').value.trim();
+        body.skills = document.getElementById('skills').value.trim();
+        body.availability = document.getElementById('availability').value;
+      }
+      try {
+        const endpoint = currentUser.role === 'senior' ? '/api/profile/senior' : '/api/profile/assistant';
+        await API.put(endpoint, body);
+        showAlert('alert', 'Profile updated successfully', 'success');
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+      btn.disabled = false;
+    });
+
+    init();
+  </script>
+</body>
+</html>

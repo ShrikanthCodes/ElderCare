@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Services – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="senior-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="senior-dashboard.html">Dashboard</a></li>
+      <li><a href="profile.html">Profile</a></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h1>Choose a Service</h1>
+      <p>Select the help you need and submit a request</p>
+    </div>
+
+    <div id="alert"></div>
+    <div class="grid-2" id="servicesGrid">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading services...</p></div>
+    </div>
+  </div>
+
+  <!-- Booking Modal -->
+  <div id="bookModal" class="hidden" style="position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:2000;display:flex;align-items:center;justify-content:center;padding:1rem;">
+    <div class="card" style="max-width:480px;width:100%;max-height:90vh;overflow-y:auto;">
+      <h2 class="card-title" id="modalTitle">Book Service</h2>
+      <form id="bookForm">
+        <input type="hidden" id="serviceId">
+        <div class="form-group">
+          <label>Service Date</label>
+          <input type="date" class="form-control" id="serviceDate" required>
+        </div>
+        <div class="form-group">
+          <label>Preferred Time</label>
+          <input type="time" class="form-control" id="serviceTime" required>
+        </div>
+        <div class="form-group">
+          <label>Service Address</label>
+          <textarea class="form-control" id="serviceAddress" required></textarea>
+        </div>
+        <div class="form-group">
+          <label>Additional Instructions (optional)</label>
+          <textarea class="form-control" id="instructions" placeholder="Any special needs or notes..."></textarea>
+        </div>
+        <div class="flex gap-1" style="flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary" id="bookBtn"><i class="fas fa-paper-plane"></i> Submit Request</button>
+          <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <footer class="footer"><p>&copy; 2026 ElderCare</p></footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    let currentUser = null;
+    let selectedService = null;
+
+    async function init() {
+      currentUser = await requireLogin('senior');
+      if (!currentUser) return;
+
+      // Prefill address
+      document.getElementById('serviceAddress').value = currentUser.profile.address || '';
+
+      // Min date = today
+      const today = new Date().toISOString().split('T')[0];
+      document.getElementById('serviceDate').min = today;
+
+      loadServices();
+    }
+
+    async function loadServices() {
+      try {
+        const services = await API.get('/api/services');
+        document.getElementById('servicesGrid').innerHTML = services.map(s => `
+          <div class="service-card">
+            <div class="icon"><i class="fas ${s.icon}"></i></div>
+            <h3>${s.name}</h3>
+            <p>${s.description}</p>
+            <div class="price">₹${s.price}</div>
+            <button class="btn btn-primary" onclick='openBook(${JSON.stringify(s)})'>
+              <i class="fas fa-calendar-plus"></i> Book Now
+            </button>
+          </div>
+        `).join('');
+      } catch (err) {
+        document.getElementById('servicesGrid').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    function openBook(service) {
+      selectedService = service;
+      document.getElementById('serviceId').value = service.id;
+      document.getElementById('modalTitle').textContent = 'Book: ' + service.name;
+      document.getElementById('bookModal').classList.remove('hidden');
+      document.getElementById('bookModal').style.display = 'flex';
+    }
+
+    function closeModal() {
+      document.getElementById('bookModal').classList.add('hidden');
+      document.getElementById('bookModal').style.display = 'none';
+    }
+
+    document.getElementById('bookForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('bookBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Submitting...';
+
+      try {
+        await API.post('/api/requests', {
+          service_id: parseInt(document.getElementById('serviceId').value),
+          service_date: document.getElementById('serviceDate').value,
+          service_time: document.getElementById('serviceTime').value,
+          address: document.getElementById('serviceAddress').value.trim(),
+          instructions: document.getElementById('instructions').value.trim()
+        });
+        showAlert('alert', 'Request submitted successfully! Waiting for an assistant to accept.', 'success');
+        closeModal();
+        setTimeout(() => { window.location.href = 'senior-dashboard.html'; }, 1500);
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit Request';
+      }
+    });
+
+    // Close modal on outside click
+    document.getElementById('bookModal').addEventListener('click', (e) => {
+      if (e.target.id === 'bookModal') closeModal();
+    });
+
+    init();
+  </script>
+</body>
+</html>

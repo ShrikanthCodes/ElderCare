@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Payment – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="senior-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="senior-dashboard.html">Dashboard</a></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container" style="max-width:520px;">
+    <div class="page-header">
+      <h1><i class="fas fa-credit-card"></i> Payment</h1>
+      <p>Complete payment for your service</p>
+    </div>
+
+    <div class="demo-banner">
+      <i class="fas fa-info-circle"></i> <strong>DEMO PAYMENT</strong> — No real money is transferred. This is for college demonstration only.
+    </div>
+
+    <div id="alert"></div>
+    <div class="card" id="payCard">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const requestId = params.get('id');
+    let requestData = null;
+
+    async function init() {
+      const user = await requireLogin('senior');
+      if (!user || !requestId) {
+        window.location.href = 'senior-dashboard.html';
+        return;
+      }
+      loadRequest();
+    }
+
+    async function loadRequest() {
+      try {
+        requestData = await API.get('/api/requests/' + requestId);
+        if (requestData.status !== 'Service completed') {
+          document.getElementById('payCard').innerHTML = `
+            <div class="alert alert-warning">Payment is only available after the assistant marks the service as completed.</div>
+            <a href="senior-dashboard.html" class="btn btn-outline">Back to Dashboard</a>
+          `;
+          return;
+        }
+        if (requestData.has_payment) {
+          document.getElementById('payCard').innerHTML = `
+            <div class="alert alert-success"><i class="fas fa-check-circle"></i> Already paid.</div>
+            <p><strong>Txn:</strong> ${requestData.payment.transaction_id}</p>
+            <a href="rating.html?id=${requestId}" class="btn btn-primary">Rate Assistant</a>
+            <a href="senior-dashboard.html" class="btn btn-outline">Dashboard</a>
+          `;
+          return;
+        }
+
+        document.getElementById('payCard').innerHTML = `
+          <h2 class="card-title">${requestData.service_name}</h2>
+          <p class="text-muted">${requestData.service_date} · ${requestData.assistant_name || ''}</p>
+          <p style="font-size:1.6rem;font-weight:700;color:#176B5B;margin:1rem 0;">₹${requestData.price}</p>
+          
+          <div class="form-group">
+            <label>Select Payment Method (Demo)</label>
+            <div class="flex gap-1" style="flex-wrap:wrap;margin-top:0.5rem;">
+              <button type="button" class="btn btn-outline method-btn active" data-method="UPI" onclick="selectMethod(this)">
+                <i class="fas fa-mobile-alt"></i> UPI
+              </button>
+              <button type="button" class="btn btn-outline method-btn" data-method="Card" onclick="selectMethod(this)">
+                <i class="fas fa-credit-card"></i> Card
+              </button>
+              <button type="button" class="btn btn-outline method-btn" data-method="Cash" onclick="selectMethod(this)">
+                <i class="fas fa-money-bill"></i> Cash
+              </button>
+            </div>
+          </div>
+
+          <button class="btn btn-success w-full btn-lg" id="payBtn" onclick="processPay()">
+            <i class="fas fa-lock"></i> Pay ₹${requestData.price} (DEMO)
+          </button>
+        `;
+      } catch (err) {
+        document.getElementById('payCard').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    let selectedMethod = 'UPI';
+    function selectMethod(btn) {
+      document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      selectedMethod = btn.dataset.method;
+    }
+
+    async function processPay() {
+      const btn = document.getElementById('payBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Processing DEMO payment...';
+      try {
+        const result = await API.post('/api/payments', {
+          request_id: parseInt(requestId),
+          method: selectedMethod
+        });
+        document.getElementById('payCard').innerHTML = `
+          <div class="alert alert-success">
+            <i class="fas fa-check-circle"></i> <strong>DEMO PAYMENT Successful!</strong>
+          </div>
+          <p><strong>Amount:</strong> ₹${result.payment.amount}</p>
+          <p><strong>Method:</strong> ${result.payment.method}</p>
+          <p><strong>Transaction ID:</strong> ${result.payment.transaction_id}</p>
+          <p class="text-muted" style="font-size:0.85rem;">This is a simulated payment for demonstration purposes.</p>
+          <div class="mt-2 flex gap-1" style="flex-wrap:wrap;">
+            <a href="rating.html?id=${requestId}" class="btn btn-primary"><i class="fas fa-star"></i> Rate Assistant</a>
+            <a href="senior-dashboard.html" class="btn btn-outline">Dashboard</a>
+          </div>
+        `;
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+        btn.disabled = false;
+        btn.innerHTML = `<i class="fas fa-lock"></i> Pay ₹${requestData.price} (DEMO)`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

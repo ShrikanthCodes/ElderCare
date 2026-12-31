@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Senior Dashboard – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="senior-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="services.html">Services</a></li>
+      <li><a href="profile.html">Profile</a></li>
+      <li><span class="nav-user" id="navName"></span></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h1>Welcome, <span id="welcomeName">Senior</span></h1>
+      <p>Manage your care requests and track assistants</p>
+    </div>
+
+    <div class="stats-row" id="stats">
+      <div class="stat-card"><div class="value" id="statPending">0</div><div class="label">Pending</div></div>
+      <div class="stat-card"><div class="value" id="statActive">0</div><div class="label">Active</div></div>
+      <div class="stat-card"><div class="value" id="statCompleted">0</div><div class="label">Completed</div></div>
+    </div>
+
+    <div class="card">
+      <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:0.75rem;">
+        <h2 class="card-title" style="margin:0;"><i class="fas fa-clipboard-list"></i> My Requests</h2>
+        <a href="services.html" class="btn btn-primary btn-sm"><i class="fas fa-plus"></i> New Request</a>
+      </div>
+    </div>
+
+    <div id="alert"></div>
+    <div id="requestsList">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>
+    </div>
+  </div>
+
+  <footer class="footer"><p>&copy; 2026 ElderCare</p></footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    let currentUser = null;
+
+    async function init() {
+      currentUser = await requireLogin('senior');
+      if (!currentUser) return;
+      document.getElementById('navName').textContent = currentUser.profile.name;
+      document.getElementById('welcomeName').textContent = currentUser.profile.name.split(' ')[0];
+      loadRequests();
+    }
+
+    async function loadRequests() {
+      try {
+        const requests = await API.get('/api/requests/my');
+        const pending = requests.filter(r => r.status === 'Pending').length;
+        const active = requests.filter(r => ['Accepted','On the way','Arrived','Service started'].includes(r.status)).length;
+        const completed = requests.filter(r => ['Service completed','Paid'].includes(r.status)).length;
+        document.getElementById('statPending').textContent = pending;
+        document.getElementById('statActive').textContent = active;
+        document.getElementById('statCompleted').textContent = completed;
+
+        const el = document.getElementById('requestsList');
+        if (!requests.length) {
+          el.innerHTML = `<div class="empty-state"><i class="fas fa-inbox"></i><p>No requests yet. <a href="services.html">Book a service</a></p></div>`;
+          return;
+        }
+
+        el.innerHTML = requests.map(r => {
+          let actions = '';
+          if (['Accepted','On the way','Arrived','Service started'].includes(r.status)) {
+            actions += `<a href="tracking.html?id=${r.id}" class="btn btn-sm btn-primary"><i class="fas fa-map-marker-alt"></i> Track</a>`;
+            actions += `<a href="booking.html?id=${r.id}" class="btn btn-sm btn-outline">View Details</a>`;
+          }
+          if (r.status === 'Service completed' && !r.has_payment) {
+            actions += `<a href="payment.html?id=${r.id}" class="btn btn-sm btn-success"><i class="fas fa-rupee-sign"></i> Pay Now</a>`;
+          }
+          if (['Service completed','Paid'].includes(r.status) && !r.has_rating) {
+            actions += `<a href="rating.html?id=${r.id}" class="btn btn-sm btn-warning"><i class="fas fa-star"></i> Rate</a>`;
+          }
+          if (r.status === 'Pending' || r.status === 'Rejected') {
+            actions += `<a href="booking.html?id=${r.id}" class="btn btn-sm btn-outline">View</a>`;
+          }
+          if (r.status === 'Paid' || (r.status === 'Service completed' && r.has_payment)) {
+            actions += `<a href="booking.html?id=${r.id}" class="btn btn-sm btn-outline">Receipt</a>`;
+          }
+
+          return `
+            <div class="request-card">
+              <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:0.5rem;">
+                <strong><i class="fas ${r.icon}"></i> ${r.service_name}</strong>
+                ${statusBadge(r.status)}
+              </div>
+              <div class="meta">
+                <span><i class="fas fa-calendar"></i> ${r.service_date} at ${r.service_time}</span>
+                <span><i class="fas fa-rupee-sign"></i> ₹${r.price}</span>
+                ${r.assistant_name ? `<span><i class="fas fa-user"></i> ${r.assistant_name}</span>` : ''}
+              </div>
+              ${r.instructions ? `<p class="text-muted" style="font-size:0.9rem;">${r.instructions}</p>` : ''}
+              <div class="actions">${actions}</div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        document.getElementById('requestsList').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Booking Details – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="senior-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="senior-dashboard.html">Dashboard</a></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h1>Booking Details</h1>
+      <p><a href="senior-dashboard.html">&larr; Back to dashboard</a></p>
+    </div>
+    <div id="alert"></div>
+    <div id="content">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const requestId = params.get('id');
+
+    async function init() {
+      const user = await requireLogin();
+      if (!user || !requestId) {
+        window.location.href = 'senior-dashboard.html';
+        return;
+      }
+      loadBooking();
+    }
+
+    async function loadBooking() {
+      try {
+        const r = await API.get('/api/requests/' + requestId);
+        let assistantBlock = '';
+        if (r.assistant_id && r.status !== 'Rejected') {
+          assistantBlock = `
+            <div class="card">
+              <h2 class="card-title"><i class="fas fa-user-nurse"></i> Assigned Assistant</h2>
+              <div class="flex gap-2 items-center" style="flex-wrap:wrap;">
+                <div style="width:64px;height:64px;background:#e8f3f0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:1.8rem;color:#176B5B;">
+                  <i class="fas fa-user"></i>
+                </div>
+                <div>
+                  <strong style="font-size:1.15rem;">${r.assistant_name}</strong><br>
+                  <span class="text-muted">Age ${r.assistant_age} · ${r.experience || ''}</span><br>
+                  <span class="stars">${starsHtml(r.avg_rating)}</span>
+                  <span class="text-muted">(${r.avg_rating || 0}/5 · ${r.rating_count || 0} reviews)</span>
+                </div>
+              </div>
+              <div class="meta mt-1">
+                <span><i class="fas fa-phone"></i> ${r.assistant_phone || '—'}</span>
+                <span><i class="fas fa-briefcase"></i> ${r.completed_services || 0} completed services</span>
+              </div>
+              <p class="mt-1"><strong>Skills:</strong> ${r.skills || '—'}</p>
+              ${['Accepted','On the way','Arrived','Service started'].includes(r.status) ? 
+                `<a href="tracking.html?id=${r.id}" class="btn btn-primary mt-1"><i class="fas fa-map-marker-alt"></i> Track Location</a>` : ''}
+            </div>
+          `;
+        }
+
+        let payRate = '';
+        if (r.status === 'Service completed' && !r.has_payment) {
+          payRate += `<a href="payment.html?id=${r.id}" class="btn btn-success"><i class="fas fa-rupee-sign"></i> Pay ₹${r.price}</a> `;
+        }
+        if (['Service completed','Paid'].includes(r.status) && !r.has_rating) {
+          payRate += `<a href="rating.html?id=${r.id}" class="btn btn-warning"><i class="fas fa-star"></i> Rate Assistant</a>`;
+        }
+        if (r.has_payment && r.payment) {
+          payRate += `
+            <div class="alert alert-success mt-1">
+              <i class="fas fa-check-circle"></i> Paid ₹${r.payment.amount} via ${r.payment.method}
+              <br><small>Txn: ${r.payment.transaction_id} (DEMO)</small>
+            </div>
+          `;
+        }
+        if (r.has_rating && r.rating) {
+          payRate += `
+            <div class="card mt-1">
+              <strong>Your rating:</strong> ${starsHtml(r.rating.rating)}
+              <p class="text-muted">${r.rating.feedback || ''}</p>
+            </div>
+          `;
+        }
+
+        document.getElementById('content').innerHTML = `
+          <div class="card">
+            <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:0.5rem;">
+              <h2 class="card-title" style="margin:0;"><i class="fas ${r.icon}"></i> ${r.service_name}</h2>
+              ${statusBadge(r.status)}
+            </div>
+            <div class="meta">
+              <span><i class="fas fa-calendar"></i> ${r.service_date} at ${r.service_time}</span>
+              <span><i class="fas fa-rupee-sign"></i> ₹${r.price}</span>
+            </div>
+            <p><strong>Address:</strong> ${r.address}</p>
+            ${r.instructions ? `<p><strong>Instructions:</strong> ${r.instructions}</p>` : ''}
+            <p class="text-muted" style="font-size:0.85rem;">Requested on ${formatDate(r.created_at)}</p>
+            <div class="mt-1">${payRate}</div>
+          </div>
+          ${assistantBlock}
+        `;
+      } catch (err) {
+        document.getElementById('content').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

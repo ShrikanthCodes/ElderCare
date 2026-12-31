@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Track Assistant – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="senior-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="senior-dashboard.html">Dashboard</a></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h1><i class="fas fa-map-marker-alt"></i> Live Tracking</h1>
+      <p id="statusLine">Loading booking...</p>
+    </div>
+    <div id="alert"></div>
+    <div class="card">
+      <div id="demoBanner" class="demo-banner hidden">
+        <i class="fas fa-info-circle"></i> <strong>DEMO SIMULATION MODE</strong> — Location is simulated for demonstration. Not real GPS.
+      </div>
+      <div id="map"></div>
+      <div class="map-info" id="mapInfo">Waiting for assistant location...</div>
+      <div class="mt-1" id="actions"></div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const requestId = params.get('id');
+    let map, marker, pollTimer;
+
+    async function init() {
+      const user = await requireLogin('senior');
+      if (!user || !requestId) {
+        window.location.href = 'senior-dashboard.html';
+        return;
+      }
+
+      // Default Chennai center
+      map = L.map('map').setView([13.0827, 80.2707], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+
+      loadRequest();
+      pollLocation();
+      pollTimer = setInterval(pollLocation, 5000);
+    }
+
+    async function loadRequest() {
+      try {
+        const r = await API.get('/api/requests/' + requestId);
+        document.getElementById('statusLine').textContent = 
+          `${r.service_name} · ${r.assistant_name || 'Assistant'} · ${r.status}`;
+        document.getElementById('actions').innerHTML = `
+          <a href="booking.html?id=${r.id}" class="btn btn-outline btn-sm">View Booking Details</a>
+        `;
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    async function pollLocation() {
+      try {
+        const data = await API.get('/api/location/' + requestId);
+        if (!data.location) {
+          document.getElementById('mapInfo').textContent = 'Assistant has not shared location yet. Please wait...';
+          return;
+        }
+        const { latitude, longitude, is_demo, updated_at } = data.location;
+        if (is_demo) {
+          document.getElementById('demoBanner').classList.remove('hidden');
+        }
+        document.getElementById('mapInfo').innerHTML = 
+          `Last update: ${new Date(updated_at).toLocaleTimeString()} ${is_demo ? '(DEMO)' : ''}`;
+
+        if (marker) {
+          marker.setLatLng([latitude, longitude]);
+        } else {
+          marker = L.marker([latitude, longitude]).addTo(map)
+            .bindPopup(is_demo ? 'Assistant (DEMO location)' : 'Assistant location').openPopup();
+        }
+        map.setView([latitude, longitude], 15);
+      } catch (err) {
+        // silent on poll errors
+      }
+    }
+
+    window.addEventListener('beforeunload', () => {
+      if (pollTimer) clearInterval(pollTimer);
+    });
+
+    init();
+  </script>
+</body>
+</html>

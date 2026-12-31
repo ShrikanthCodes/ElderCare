@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ElderCare – Senior Citizen Care & Personal Assistant Booking</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="index.html" class="logo">
+      <i class="fas fa-heart-pulse"></i> ElderCare
+    </a>
+    <ul class="nav-links">
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#services">Services</a></li>
+      <li><a href="#about">About</a></li>
+      <li><a href="login.html">Login</a></li>
+      <li><a href="register.html" class="btn btn-sm" style="background:white;color:#176B5B;">Register</a></li>
+    </ul>
+  </nav>
+
+  <section class="hero">
+    <h1>Care you can trust,<br>help when you need it</h1>
+    <p>ElderCare connects senior citizens with verified personal assistants for everyday support — from medicine pickup to hospital visits — all in one simple platform.</p>
+    <div class="hero-buttons">
+      <a href="register.html?role=senior" class="btn btn-lg" style="background:white;color:#176B5B;">I'm a Senior Citizen</a>
+      <a href="register.html?role=assistant" class="btn btn-lg btn-outline">I'm a Personal Assistant</a>
+    </div>
+  </section>
+
+  <section class="section" id="how">
+    <h2 class="section-title">How ElderCare Works</h2>
+    <p class="section-subtitle">Simple steps to get reliable help at your doorstep</p>
+    <div class="container grid-3">
+      <div class="feature-card">
+        <i class="fas fa-user-plus"></i>
+        <h3>1. Register</h3>
+        <p>Create a free account as a Senior Citizen or Personal Assistant in under a minute.</p>
+      </div>
+      <div class="feature-card">
+        <i class="fas fa-clipboard-list"></i>
+        <h3>2. Request Help</h3>
+        <p>Choose a service, pick date & time, and submit your request. Assistants nearby can accept it.</p>
+      </div>
+      <div class="feature-card">
+        <i class="fas fa-map-location-dot"></i>
+        <h3>3. Track & Relax</h3>
+        <p>See when your assistant is on the way, track location, complete the service, pay securely and rate.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background:#e8f3f0;" id="services">
+    <h2 class="section-title">Our Services</h2>
+    <p class="section-subtitle">Support designed for everyday needs of senior citizens</p>
+    <div class="container grid-3" id="home-services">
+      <!-- Filled by JS -->
+    </div>
+    <div class="text-center mt-2">
+      <a href="login.html" class="btn btn-primary">Book a Service</a>
+    </div>
+  </section>
+
+  <section class="section" id="about">
+    <div class="container">
+      <h2 class="section-title">About ElderCare</h2>
+      <p class="section-subtitle">Built with care for independence and dignity</p>
+      <div class="card" style="max-width:700px;margin:0 auto;">
+        <p style="margin-bottom:1rem;">ElderCare is a senior citizen care and personal assistant booking system created to make daily support simple, transparent and trustworthy.</p>
+        <p style="margin-bottom:1rem;">Seniors can request help for personal care, medicine pickup, doctor visits, groceries and more. Verified assistants accept requests, share live location while on the job, and complete the service with clear payment and feedback.</p>
+        <p><strong>Designed for ease of use</strong> — large buttons, clear status updates and a calm, modern interface suitable for elderly users and their families.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="background:#e8f3f0;" id="contact">
+    <div class="container text-center">
+      <h2 class="section-title">Get Started Today</h2>
+      <p class="section-subtitle">Join ElderCare and experience reliable care support</p>
+      <div class="hero-buttons">
+        <a href="register.html" class="btn btn-primary btn-lg">Create Account</a>
+        <a href="login.html" class="btn btn-outline btn-lg">Login</a>
+      </div>
+      <p class="mt-2 text-muted"><i class="fas fa-envelope"></i> support@eldercare.demo &nbsp;|&nbsp; <i class="fas fa-phone"></i> +91 98765 43210</p>
+    </div>
+  </section>
+
+  <footer class="footer">
+    <p>&copy; 2026 ElderCare. College Mini Project — Senior Citizen Care & Personal Assistant Booking System.</p>
+  </footer>
+
+  <script src="js/api.js"></script>
+  <script>
+    // Load a few services on homepage
+    API.get('/api/services').then(services => {
+      const icons = {
+        'fa-hand-holding-heart': 'fa-hand-holding-heart',
+        'fa-pills': 'fa-pills',
+        'fa-user-doctor': 'fa-user-doctor',
+        'fa-cart-shopping': 'fa-cart-shopping',
+        'fa-broom': 'fa-broom',
+        'fa-person-walking': 'fa-person-walking',
+        'fa-hospital': 'fa-hospital',
+        'fa-calendar-check': 'fa-calendar-check'
+      };
+      const el = document.getElementById('home-services');
+      el.innerHTML = services.slice(0, 6).map(s => `
+        <div class="feature-card">
+          <i class="fas ${s.icon}"></i>
+          <h3>${s.name}</h3>
+          <p>${s.description.substring(0, 80)}...</p>
+          <p style="color:#176B5B;font-weight:700;margin-top:0.5rem;">₹${s.price}</p>
+        </div>
+      `).join('');
+    }).catch(() => {});
+  </script>
+</body>
+</html>

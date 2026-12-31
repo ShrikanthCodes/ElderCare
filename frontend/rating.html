@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rate Assistant – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="senior-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="senior-dashboard.html">Dashboard</a></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container" style="max-width:520px;">
+    <div class="page-header">
+      <h1><i class="fas fa-star"></i> Rate & Feedback</h1>
+      <p>Share your experience with the assistant</p>
+    </div>
+    <div id="alert"></div>
+    <div class="card" id="rateCard">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const requestId = params.get('id');
+    let selectedRating = 0;
+
+    async function init() {
+      const user = await requireLogin('senior');
+      if (!user || !requestId) {
+        window.location.href = 'senior-dashboard.html';
+        return;
+      }
+      loadRequest();
+    }
+
+    async function loadRequest() {
+      try {
+        const r = await API.get('/api/requests/' + requestId);
+        if (!['Service completed','Paid'].includes(r.status)) {
+          document.getElementById('rateCard').innerHTML = `
+            <div class="alert alert-warning">You can rate only after the service is completed.</div>
+            <a href="senior-dashboard.html" class="btn btn-outline">Dashboard</a>
+          `;
+          return;
+        }
+        if (r.has_rating) {
+          document.getElementById('rateCard').innerHTML = `
+            <div class="alert alert-info">You have already rated this service.</div>
+            <p>${starsHtml(r.rating.rating)}</p>
+            <p>${r.rating.feedback || ''}</p>
+            <a href="senior-dashboard.html" class="btn btn-outline">Dashboard</a>
+          `;
+          return;
+        }
+
+        document.getElementById('rateCard').innerHTML = `
+          <p><strong>${r.service_name}</strong> with <strong>${r.assistant_name}</strong></p>
+          <div class="form-group mt-2">
+            <label>Your Rating</label>
+            <div class="star-select" id="starSelect">
+              <span data-v="1">★</span><span data-v="2">★</span><span data-v="3">★</span>
+              <span data-v="4">★</span><span data-v="5">★</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Feedback (optional)</label>
+            <textarea class="form-control" id="feedback" placeholder="Tell us about your experience..."></textarea>
+          </div>
+          <button class="btn btn-primary w-full" id="rateBtn" onclick="submitRating()">
+            <i class="fas fa-paper-plane"></i> Submit Feedback
+          </button>
+        `;
+
+        document.querySelectorAll('#starSelect span').forEach(star => {
+          star.addEventListener('click', () => {
+            selectedRating = parseInt(star.dataset.v);
+            document.querySelectorAll('#starSelect span').forEach((s, i) => {
+              s.classList.toggle('active', i < selectedRating);
+            });
+          });
+        });
+      } catch (err) {
+        document.getElementById('rateCard').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    async function submitRating() {
+      if (!selectedRating) {
+        showAlert('alert', 'Please select a rating', 'error');
+        return;
+      }
+      const btn = document.getElementById('rateBtn');
+      btn.disabled = true;
+      try {
+        await API.post('/api/ratings', {
+          request_id: parseInt(requestId),
+          rating: selectedRating,
+          feedback: document.getElementById('feedback').value.trim()
+        });
+        document.getElementById('rateCard').innerHTML = `
+          <div class="alert alert-success"><i class="fas fa-check-circle"></i> Thank you for your feedback!</div>
+          <a href="senior-dashboard.html" class="btn btn-primary">Back to Dashboard</a>
+        `;
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+        btn.disabled = false;
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

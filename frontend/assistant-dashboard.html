@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Assistant Dashboard – ElderCare</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="navbar">
+    <a href="assistant-dashboard.html" class="logo"><i class="fas fa-heart-pulse"></i> ElderCare</a>
+    <ul class="nav-links">
+      <li><a href="profile.html">Profile</a></li>
+      <li><span class="nav-user" id="navName"></span></li>
+      <li><button onclick="logout()"><i class="fas fa-sign-out-alt"></i> Logout</button></li>
+    </ul>
+  </nav>
+
+  <div class="container">
+    <div class="page-header">
+      <h1>Welcome, <span id="welcomeName">Assistant</span></h1>
+      <p>Manage incoming requests and update service status</p>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card"><div class="value" id="statPending">0</div><div class="label">Incoming</div></div>
+      <div class="stat-card"><div class="value" id="statActive">0</div><div class="label">Active</div></div>
+      <div class="stat-card"><div class="value" id="statDone">0</div><div class="label">Completed</div></div>
+      <div class="stat-card">
+        <div class="value" id="avgRating">—</div>
+        <div class="label">Avg Rating</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:0.75rem;">
+        <h2 class="card-title" style="margin:0;"><i class="fas fa-toggle-on"></i> Availability</h2>
+        <div>
+          <span id="availBadge" class="badge badge-available">Available</span>
+          <button class="btn btn-sm btn-outline" id="toggleAvail" onclick="toggleAvailability()">Toggle</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="alert"></div>
+
+    <h2 class="card-title"><i class="fas fa-inbox"></i> Incoming & Active Requests</h2>
+    <div id="requestsList">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>
+    </div>
+
+    <h2 class="card-title mt-2"><i class="fas fa-star"></i> Recent Feedback</h2>
+    <div id="ratingsList" class="card">
+      <div class="empty-state"><i class="fas fa-spinner fa-spin"></i></div>
+    </div>
+  </div>
+
+  <!-- Location share panel (hidden, used when active) -->
+  <div id="locPanel" class="hidden" style="position:fixed;bottom:1rem;right:1rem;z-index:1500;background:white;padding:1rem;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,0.15);max-width:320px;border:1px solid #D4E5E1;">
+    <strong><i class="fas fa-location-arrow"></i> Location Sharing</strong>
+    <p class="text-muted" style="font-size:0.85rem;margin:0.4rem 0;" id="locStatus">Not sharing</p>
+    <div class="flex gap-1" style="flex-wrap:wrap;">
+      <button class="btn btn-sm btn-primary" id="startLocBtn" onclick="startLocationShare()">Share Live</button>
+      <button class="btn btn-sm btn-outline" id="demoLocBtn" onclick="startDemoLocation()">Demo Mode</button>
+      <button class="btn btn-sm btn-danger hidden" id="stopLocBtn" onclick="stopLocationShare()">Stop</button>
+    </div>
+  </div>
+
+  <footer class="footer"><p>&copy; 2026 ElderCare</p></footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="js/api.js"></script>
+  <script>
+    let currentUser = null;
+    let activeRequestId = null;
+    let locInterval = null;
+    let isDemoLoc = false;
+    let demoLat = 13.0827, demoLng = 80.2707;
+
+    async function init() {
+      currentUser = await requireLogin('assistant');
+      if (!currentUser) return;
+      document.getElementById('navName').textContent = currentUser.profile.name;
+      document.getElementById('welcomeName').textContent = currentUser.profile.name.split(' ')[0];
+      updateAvailUI(currentUser.profile.availability);
+      loadRequests();
+      loadRatings();
+    }
+
+    function updateAvailUI(status) {
+      const badge = document.getElementById('availBadge');
+      badge.textContent = status;
+      badge.className = 'badge ' + (status === 'Available' ? 'badge-available' : 'badge-unavailable');
+    }
+
+    async function toggleAvailability() {
+      const current = document.getElementById('availBadge').textContent;
+      const next = current === 'Available' ? 'Unavailable' : 'Available';
+      try {
+        await API.post('/api/profile/availability', { availability: next });
+        updateAvailUI(next);
+        showAlert('alert', 'Availability set to ' + next, 'success');
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    async function loadRequests() {
+      try {
+        const requests = await API.get('/api/requests/my');
+        const pending = requests.filter(r => r.status === 'Pending').length;
+        const active = requests.filter(r => ['Accepted','On the way','Arrived','Service started'].includes(r.status)).length;
+        const done = requests.filter(r => ['Service completed','Paid'].includes(r.status)).length;
+        document.getElementById('statPending').textContent = pending;
+        document.getElementById('statActive').textContent = active;
+        document.getElementById('statDone').textContent = done;
+
+        // Find first active for location panel
+        const activeReq = requests.find(r => ['Accepted','On the way','Arrived','Service started'].includes(r.status) && r.assistant_id);
+        if (activeReq) {
+          activeRequestId = activeReq.id;
+          document.getElementById('locPanel').classList.remove('hidden');
+        } else {
+          activeRequestId = null;
+          document.getElementById('locPanel').classList.add('hidden');
+          stopLocationShare();
+        }
+
+        const el = document.getElementById('requestsList');
+        if (!requests.length) {
+          el.innerHTML = `<div class="empty-state"><i class="fas fa-inbox"></i><p>No requests at the moment</p></div>`;
+          return;
+        }
+
+        el.innerHTML = requests.map(r => {
+          let actions = '';
+          if (r.status === 'Pending') {
+            actions = `
+              <button class="btn btn-sm btn-success" onclick="acceptReq(${r.id})"><i class="fas fa-check"></i> Accept</button>
+              <button class="btn btn-sm btn-danger" onclick="rejectReq(${r.id})"><i class="fas fa-times"></i> Reject</button>
+            `;
+          } else if (r.status === 'Accepted') {
+            actions = `<button class="btn btn-sm btn-primary" onclick="updateStatus(${r.id}, 'On the way')">On the way</button>`;
+          } else if (r.status === 'On the way') {
+            actions = `<button class="btn btn-sm btn-primary" onclick="updateStatus(${r.id}, 'Arrived')">Arrived</button>`;
+          } else if (r.status === 'Arrived') {
+            actions = `<button class="btn btn-sm btn-primary" onclick="updateStatus(${r.id}, 'Service started')">Start Service</button>`;
+          } else if (r.status === 'Service started') {
+            actions = `<button class="btn btn-sm btn-success" onclick="updateStatus(${r.id}, 'Service completed')">Complete Service</button>`;
+          }
+
+          return `
+            <div class="request-card">
+              <div class="flex justify-between items-center" style="flex-wrap:wrap;gap:0.5rem;">
+                <strong><i class="fas ${r.icon}"></i> ${r.service_name}</strong>
+                ${statusBadge(r.status)}
+              </div>
+              <div class="meta">
+                <span><i class="fas fa-user"></i> ${r.senior_name} (Age ${r.senior_age || '—'})</span>
+                <span><i class="fas fa-calendar"></i> ${r.service_date} at ${r.service_time}</span>
+                <span><i class="fas fa-rupee-sign"></i> ₹${r.price}</span>
+              </div>
+              <p><strong>Address:</strong> ${r.address}</p>
+              ${r.instructions ? `<p class="text-muted"><strong>Instructions:</strong> ${r.instructions}</p>` : ''}
+              ${r.senior_phone ? `<p class="text-muted"><i class="fas fa-phone"></i> ${r.senior_phone}</p>` : ''}
+              <div class="actions">${actions}</div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        document.getElementById('requestsList').innerHTML = `<div class="alert alert-error">${err.message}</div>`;
+      }
+    }
+
+    async function acceptReq(id) {
+      try {
+        await API.post('/api/requests/' + id + '/accept');
+        showAlert('alert', 'Request accepted! You can now share location.', 'success');
+        loadRequests();
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    async function rejectReq(id) {
+      if (!confirm('Reject this request?')) return;
+      try {
+        await API.post('/api/requests/' + id + '/reject');
+        showAlert('alert', 'Request rejected', 'info');
+        loadRequests();
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    async function updateStatus(id, status) {
+      try {
+        await API.post('/api/requests/' + id + '/status', { status });
+        showAlert('alert', 'Status updated to: ' + status, 'success');
+        if (status === 'Service completed') {
+          stopLocationShare();
+        }
+        loadRequests();
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    async function loadRatings() {
+      try {
+        const data = await API.get('/api/ratings/my');
+        document.getElementById('avgRating').textContent = data.average ? data.average + '★' : '—';
+        const el = document.getElementById('ratingsList');
+        if (!data.ratings.length) {
+          el.innerHTML = `<p class="text-muted text-center">No feedback yet</p>`;
+          return;
+        }
+        el.innerHTML = data.ratings.slice(0, 5).map(r => `
+          <div style="padding:0.6rem 0;border-bottom:1px solid var(--border);">
+            <div class="flex justify-between">
+              <strong>${r.senior_name}</strong>
+              <span class="stars">${starsHtml(r.rating)}</span>
+            </div>
+            <p class="text-muted" style="font-size:0.9rem;">${r.service_name}</p>
+            ${r.feedback ? `<p style="font-size:0.9rem;">"${r.feedback}"</p>` : ''}
+          </div>
+        `).join('');
+      } catch (err) {
+        document.getElementById('ratingsList').innerHTML = '';
+      }
+    }
+
+    // ===== Location sharing =====
+    function startLocationShare() {
+      if (!activeRequestId) {
+        showAlert('alert', 'No active booking to share location for', 'error');
+        return;
+      }
+      if (!navigator.geolocation) {
+        showAlert('alert', 'Geolocation not supported. Use Demo Mode instead.', 'warning');
+        return;
+      }
+      isDemoLoc = false;
+      document.getElementById('locStatus').textContent = 'Requesting permission...';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          sendLocation(pos.coords.latitude, pos.coords.longitude, false);
+          locInterval = setInterval(() => {
+            navigator.geolocation.getCurrentPosition(
+              (p) => sendLocation(p.coords.latitude, p.coords.longitude, false),
+              () => {},
+              { enableHighAccuracy: true }
+            );
+          }, 8000);
+          document.getElementById('startLocBtn').classList.add('hidden');
+          document.getElementById('demoLocBtn').classList.add('hidden');
+          document.getElementById('stopLocBtn').classList.remove('hidden');
+          document.getElementById('locStatus').textContent = 'Sharing live GPS location';
+        },
+        (err) => {
+          showAlert('alert', 'Location permission denied. You can use DEMO MODE for presentation.', 'warning');
+          document.getElementById('locStatus').textContent = 'Permission denied — use Demo Mode';
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function startDemoLocation() {
+      if (!activeRequestId) {
+        showAlert('alert', 'No active booking', 'error');
+        return;
+      }
+      isDemoLoc = true;
+      // Simulate movement around Chennai
+      demoLat = 13.0827 + (Math.random() - 0.5) * 0.02;
+      demoLng = 80.2707 + (Math.random() - 0.5) * 0.02;
+      sendLocation(demoLat, demoLng, true);
+      locInterval = setInterval(() => {
+        demoLat += (Math.random() - 0.5) * 0.0015;
+        demoLng += (Math.random() - 0.5) * 0.0015;
+        sendLocation(demoLat, demoLng, true);
+      }, 5000);
+      document.getElementById('startLocBtn').classList.add('hidden');
+      document.getElementById('demoLocBtn').classList.add('hidden');
+      document.getElementById('stopLocBtn').classList.remove('hidden');
+      document.getElementById('locStatus').innerHTML = '<strong>DEMO SIMULATION</strong> — Simulated coordinates (not real GPS)';
+      showAlert('alert', 'Demo location sharing started. Senior will see simulated position.', 'info');
+    }
+
+    async function sendLocation(lat, lng, isDemo) {
+      if (!activeRequestId) return;
+      try {
+        await API.post('/api/location/update', {
+          request_id: activeRequestId,
+          latitude: lat,
+          longitude: lng,
+          is_demo: isDemo
+        });
+      } catch (err) {
+        console.error('Loc update failed', err);
+      }
+    }
+
+    function stopLocationShare() {
+      if (locInterval) {
+        clearInterval(locInterval);
+        locInterval = null;
+      }
+      if (activeRequestId) {
+        API.post('/api/location/stop/' + activeRequestId).catch(() => {});
+      }
+      document.getElementById('startLocBtn').classList.remove('hidden');
+      document.getElementById('demoLocBtn').classList.remove('hidden');
+      document.getElementById('stopLocBtn').classList.add('hidden');
+      document.getElementById('locStatus').textContent = 'Not sharing';
+    }
+
+    init();
+  </script>
+</body>
+</html>

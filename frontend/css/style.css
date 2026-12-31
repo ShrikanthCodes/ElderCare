@@ -680,3 +680,34 @@ th {
   #locPanel .btn { flex: 1; }
   body:has(#locPanel:not(.hidden)) { padding-bottom: 150px; }
 }
+
+/* ===== Bottom tab bar (phones) ===== */
+.tabbar { display: none; }
+
+@media (max-width: 600px) {
+  .tabbar {
+    display: flex; position: fixed; z-index: 1600;
+    left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 6px; border-radius: 26px;
+    background: rgba(255, 255, 255, 0.55);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
+    backdrop-filter: blur(18px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    box-shadow: 0 8px 32px rgba(15, 79, 67, 0.22);
+  }
+  .tabbar a {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; min-height: 52px; border-radius: 20px;
+    color: var(--text-muted); font-size: 0.72rem; font-weight: 600; line-height: 1.2;
+  }
+  .tabbar a i { font-size: 1.25rem; }
+  .tabbar a.active { color: var(--primary-dark); background: rgba(23, 107, 91, 0.16); }
+  .tabbar a:active { transform: scale(0.94); }
+
+  /* the bar replaces the top menu, so the top bar only shows the logo */
+  body.has-tabbar .nav-links { display: none; }
+
+  body.has-tabbar { padding-bottom: 90px; }
+  body.has-tabbar #locPanel { bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important; left: 12px; right: 12px; border-radius: 16px !important; }
+  body.has-tabbar:has(#locPanel:not(.hidden)) { padding-bottom: 230px; }
+}

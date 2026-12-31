@@ -103,3 +103,31 @@ function starsHtml(rating) {
   }
   return html;
 }
+
+/* ===== Bottom tab bar (phones) ===== */
+(async function () {
+  const user = await getCurrentUser();
+  const home = user && user.role === 'assistant' ? 'assistant-dashboard.html' : 'senior-dashboard.html';
+  let tabs;
+  if (!user) {
+    tabs = [['index.html', 'fa-house', 'Home'], ['login.html', 'fa-right-to-bracket', 'Login'], ['register.html', 'fa-user-plus', 'Register']];
+  } else if (user.role === 'senior') {
+    tabs = [[home, 'fa-house', 'Home'], ['services.html', 'fa-square-plus', 'Book'], ['profile.html', 'fa-user', 'Profile'], ['#logout', 'fa-right-from-bracket', 'Logout']];
+  } else {
+    tabs = [[home, 'fa-house', 'Home'], ['profile.html', 'fa-user', 'Profile'], ['#logout', 'fa-right-from-bracket', 'Logout']];
+  }
+
+  const page = location.pathname.split('/').pop() || 'index.html';
+  const bar = document.createElement('nav');
+  bar.className = 'tabbar';
+  bar.setAttribute('aria-label', 'Main');
+  bar.innerHTML = tabs.map(([href, icon, label]) =>
+    `<a href="${href}"${href === page ? ' class="active" aria-current="page"' : ''}><i class="fas ${icon}"></i><span>${label}</span></a>`
+  ).join('');
+
+  const out = bar.querySelector('a[href="#logout"]');
+  if (out) out.addEventListener('click', (e) => { e.preventDefault(); logout(); });
+
+  document.body.appendChild(bar);
+  document.body.classList.add('has-tabbar');
+})();
